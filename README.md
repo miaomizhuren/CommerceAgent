@@ -1,118 +1,145 @@
-# CommerceAgent · 智能电商客服系统
 
-> **模拟历史说明**：本仓库 2026 年 6–9 月的提交日期和阶段拆分用于个人 Codex/Git 实验，依据现有代码构造，不代表真实开发时间或作者贡献时间。实际整理时间为 2026 年 11 月。详见 [模拟时间线](docs/SIMULATION_TIMELINE.md)。
+# CommerceAgent
 
-## 项目简介
+## Project Overview
 
-CommerceAgent 是面向电商场景的 Agent 客服项目，提供商品与政策问答、订单和物流查询、售后处理及人工审核闭环。项目使用 LangGraph 编排对话，结合业务工具、MCP 服务与 RAG 知识库完成回答。前端采用原生 HTML、CSS 和 JavaScript。
+CommerceAgent is an AI-powered customer service agent designed for e-commerce scenarios. It provides product and policy Q&A, order and shipment tracking, after-sales support, and a human-in-the-loop review workflow.
 
-## 核心功能
+The project uses LangGraph to orchestrate conversational workflows, integrating business tools, MCP services, and a RAG-based knowledge base. The frontend is built with vanilla HTML, CSS, and JavaScript.
 
-- **多轮客服对话**：流式回复、会话切换、上下文摘要、意图识别与指代消解。
-- **业务工具调用**：查询订单、商品和物流；工单提交前展示预览并等待用户确认。退款流程按订单与政策进行判断。
-- **知识库问答**：混合检索、重排、证据置信度检查、来源引用与证据不足时的拒答。
-- **运营后台**：知识库录入、RAG 评估、低置信问题审核、成本与质量观测。
-- **可追溯性**：记录工具调用、用户反馈和评估结果；可选接入 Langfuse。
+## Key Features
 
-订单 `1001`、`2002` 及物流轨迹是演示数据。聊天页的“转人工”是前端演示交互，尚未接入真实人工坐席。
+- **Multi-turn Conversations**: Streaming responses, session switching, conversation summarization, intent recognition, and contextual reference resolution.
+- **Business Tool Calling**: Order, product, and shipment queries. Support tickets are previewed and require user confirmation before submission. Refund requests are evaluated based on order details and refund policies.
+- **Knowledge Base Q&A**: Hybrid retrieval, reranking, evidence confidence assessment, source citations, and abstention when sufficient evidence is unavailable.
+- **Admin Dashboard**: Knowledge base management, RAG evaluation, low-confidence query review, and cost and quality monitoring.
+- **Traceability**: Tool call logging, user feedback, evaluation records, and optional Langfuse integration.
 
-## 技术栈
+Orders `1001` and `2002`, along with their shipment tracking records, are demonstration data. The "Transfer to Human Agent" feature is currently a frontend demonstration and is not connected to a live customer service system.
 
-| 模块 | 技术 |
+## Tech Stack
+
+| Component | Technologies |
 | --- | --- |
-| API 与流式响应 | Python 3.12、FastAPI、SSE |
-| Agent 编排 | LangGraph、LangChain、OpenAI 兼容模型接口 |
-| 检索与知识库 | Milvus、向量与 BM25 混合检索、重排模型 |
-| 数据持久化 | MySQL、SQLAlchemy、SQLite 会话检查点 |
-| 工具集成 | 内置工具、MCP 物流与售后服务 |
-| 页面与部署 | 原生 HTML/CSS/JavaScript、Docker Compose、`uv`、Make |
-| 观测与测试 | 可选 Langfuse、pytest、检索与裁判评估脚本 |
+| API & Streaming | Python 3.12, FastAPI, SSE |
+| Agent Orchestration | LangGraph, LangChain, OpenAI-compatible Model APIs |
+| Retrieval & Knowledge Base | Milvus, Vector Search, BM25 Hybrid Retrieval, Reranking Models |
+| Data Persistence | MySQL, SQLAlchemy, SQLite Checkpointing |
+| Tool Integration | Built-in Tools, MCP Logistics and After-sales Services |
+| Frontend & Deployment | Vanilla HTML/CSS/JavaScript, Docker Compose, `uv`, Make |
+| Observability & Testing | Optional Langfuse Integration, pytest, Retrieval and LLM-as-a-Judge Evaluation Scripts |
 
-## 系统架构
+## System Architecture
 
 ```mermaid
 flowchart LR
-    UI[聊天页与管理页] --> API[FastAPI / SSE]
-    API --> GRAPH[LangGraph 客服流程]
-    GRAPH --> TOOLS[内置工具与 MCP 服务]
-    GRAPH --> RAG[知识检索与质量检查]
+    UI[Chat & Admin Interfaces] --> API[FastAPI / SSE]
+    API --> GRAPH[LangGraph Customer Service Workflow]
+    GRAPH --> TOOLS[Built-in Tools & MCP Services]
+    GRAPH --> RAG[Knowledge Retrieval & Quality Checks]
     TOOLS --> MYSQL[(MySQL)]
     RAG --> MILVUS[(Milvus)]
     API --> MYSQL
-    GRAPH -.可选.-> LF[Langfuse]
+    GRAPH -.Optional.-> LF[Langfuse]
 ```
 
-`app/api/` 提供接口，`app/graph/` 管理状态和分流，`app/core/` 放置模型、记忆、检索与评审能力，`app/tools/` 和 `mcp_servers/` 执行业务查询，`app/kb/` 管理知识入库与向量同步。
+`app/api/` provides API endpoints, while `app/graph/` manages agent state and conditional routing. `app/core/` contains model integration, memory, retrieval, and evaluation components. `app/tools/` and `mcp_servers/` handle business operations, while `app/kb/` manages knowledge ingestion and vector synchronization.
 
-## Agent 执行流程
+## Agent Workflow
 
-1. 接收用户消息和会话标识，加载历史消息及摘要。
-2. 补全上下文中的指代，识别当前意图。
-3. 根据意图进入知识问答、订单与物流、退款售后、投诉或兜底路径。
-4. 知识路径先检索并检查证据；业务路径由 Agent 按需调用工具。工具调用有步数上限，写入工单前需要用户确认。
-5. 返回流式回答、引用与可操作项，记录会话和反馈。
+1. Receive the user message and session ID, then load conversation history and summaries.
+2. Resolve contextual references and identify the user's current intent.
+3. Route the request to the appropriate workflow: knowledge Q&A, order and shipment queries, refunds and after-sales support, complaints, or fallback handling.
+4. The knowledge-based workflow retrieves relevant documents and validates supporting evidence. Business workflows invoke tools as needed. Tool execution is subject to a step limit, and support ticket creation requires user confirmation.
+5. Return streaming responses, source citations, and available actions, while recording conversation history and user feedback.
 
-## RAG 检索流程
+## RAG Pipeline
 
-`data/kb/` 文档按标题和段落切块，写入 MySQL 后标记为待向量化，再同步至 Milvus。问答时将用户问题归一化并扩展检索词，通过向量和 BM25 召回、融合及重排取得候选证据。系统结合置信度与证据充分性检查决定是否生成回答；通过检查的结论必须引用对应证据编号。证据不足时明确告知用户，并将问题送入待审核队列。
+Documents in `data/kb/` are split into chunks based on headings and paragraphs, stored in MySQL, marked as pending vectorization, and subsequently synchronized to Milvus.
 
-更新已有知识库时使用 `make kb-repatch`，随后运行 `make kb-vectorize`。这会按现有块 ID 增量更新；不要为文案调整运行会清空库的 `make kb-reset`。
+During retrieval, user queries are normalized and expanded with additional search terms. Vector search and BM25 are used for hybrid retrieval, followed by result fusion and reranking to identify relevant evidence.
 
-## 项目目录结构
+The system evaluates retrieval confidence and evidence sufficiency before generating an answer. Verified conclusions must include references to their supporting evidence. When sufficient evidence is unavailable, the system explicitly communicates this limitation and adds the query to a review queue.
+
+To update an existing knowledge base, run `make kb-repatch`, followed by `make kb-vectorize`. These commands perform incremental updates using existing chunk IDs. Avoid running `make kb-reset` for simple content updates, as it clears the existing knowledge base.
+
+## Project Structure
 
 ```text
 app/
-  api/          HTTP 与 SSE 接口
-  core/         提示词、检索、记忆、评审与观测
-  db/           数据模型与仓储
-  graph/        Agent 状态、节点、分流和执行入口
-  kb/           文档切块与 MySQL/Milvus 同步
-  static/       聊天页与管理页
-  tools/        内置工具与 MCP 客户端
-data/kb/        知识库源文档
-mcp_servers/    物流和售后 MCP 服务
-scripts/        建库、评估与维护脚本
-sql/            数据库初始化与迁移脚本
-tests/          自动化测试与评估样本
+  api/          HTTP and SSE endpoints
+  core/         Prompts, retrieval, memory, evaluation, and observability
+  db/           Database models and repositories
+  graph/        Agent state, nodes, routing, and execution entry points
+  kb/           Document chunking and MySQL/Milvus synchronization
+  static/       Chat and admin interfaces
+  tools/        Built-in tools and MCP clients
+data/kb/        Knowledge base source documents
+mcp_servers/    Logistics and after-sales MCP services
+scripts/        Knowledge ingestion, evaluation, and maintenance scripts
+sql/            Database initialization and migration scripts
+tests/          Automated tests and evaluation datasets
 ```
 
-## 部署方式
+## Deployment
 
-需要 Python 3.12、`uv`、Docker Compose，以及可用的聊天、嵌入和重排模型服务。本项目的现有部署使用 Docker Compose 运行 MySQL、etcd、MinIO 和 Milvus；应用与两台 MCP 服务在主机或 WSL 中运行。
+### Prerequisites
+
+- Python 3.12
+- `uv`
+- Docker Compose
+- Available chat, embedding, and reranking model services
+
+The current deployment uses Docker Compose to run MySQL, etcd, MinIO, and Milvus. The application and two MCP servers run on the host machine or within WSL.
+
+### Quick Start
 
 ```bash
 cd /path/to/CommerceAgent
 cp .env.example .env
-# 在本机填写 CHAT_*、EMBED_*、RERANK_* 配置
+
+# Configure CHAT_*, EMBED_*, and RERANK_* environment variables locally
 uv sync
 docker compose up -d
-make kb-build       # 仅首次建库
-make kb-vectorize   # 仅首次建库或有待同步块时
+
+make kb-build       # Initial knowledge base setup only
+make kb-vectorize   # Initial setup or pending chunk synchronization
 make dev
 ```
 
-访问 `http://localhost:8000`。已有数据库和数据卷可直接复用，不要重新执行 seed 或清库命令。停止应用后可运行 `make mcp-down`；停止基础容器使用 `docker compose stop`。本机验收步骤及依赖检查见 [DEPLOY.md](DEPLOY.md)。
+Open `http://localhost:8000` to access the application.
 
-`.env`、虚拟环境、日志与本地数据库已加入 Git 忽略规则。Compose 中的默认口令仅适用于隔离的本地演示，公开部署前必须改为独立密钥，并限制数据库、MinIO 等服务的外部访问。
+Existing databases and persistent volumes can be reused directly. Do not rerun seed scripts or database reset commands unnecessarily.
 
-## 项目展示
+To stop the MCP services:
 
-| 入口 | 用途 |
+```bash
+make mcp-down
+```
+
+To stop the infrastructure containers:
+
+```bash
+docker compose stop
+```
+
+For local verification procedures and dependency checks, see [DEPLOY.md](DEPLOY.md).
+
+## Application Demo
+
+| Endpoint | Description |
 | --- | --- |
-| `/` | 客服聊天、引用、反馈与工单交互 |
-| `/admin` | 管理后台总览 |
-| `/kb` | 知识库录入与检索自测 |
-| `/rag-eval` | RAG 评估结果 |
-| `/review` | 待审问题与知识补充 |
-| `/observability` | 质量趋势与成本观测 |
+| `/` | Customer service chat, citations, feedback, and support ticket interactions |
+| `/admin` | Admin dashboard overview |
+| `/kb` | Knowledge base management and retrieval testing |
+| `/rag-eval` | RAG evaluation results |
+| `/review` | Pending query review and knowledge base enrichment |
+| `/observability` | Quality trends and cost monitoring |
 
-可用“订单 1001 的物流到哪了”“退换货政策是什么”“帮我提交售后工单”等问题展示不同流程。模型回答和外部接口效果取决于本地配置与服务状态。
+Example queries:
 
-## 二次开发内容
+- "Where is my shipment for order 1001?"
+- "What is your return and exchange policy?"
+- "Help me submit an after-sales support ticket."
 
-- 将对外名称、欢迎语、客服话术和后台标题统一为 CommerceAgent。
-- 移除猫咪视觉元素，使用蓝灰白企业风格，保留现有页面功能和原生前端结构。
-- 清理与产品功能无关的推广内容，整理工程化说明与部署验收步骤。
-- 保留原有 LangGraph、RAG、MCP、数据库结构及业务协议；旧容器名、数据库名与本地会话标识继续用于兼容现有部署。
-
-运行 `make test` 可执行测试。知识库与 API 集成测试需要 MySQL、Milvus 等依赖；`make eval-check` 可核对评估集与已入库证据。
+These queries demonstrate different agent workflows. Model responses and external service functionality depend on the local configuration and service availability.
